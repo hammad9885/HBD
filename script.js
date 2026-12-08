@@ -314,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
      ------------------------------------------------------------------------ */
   const calendarGrid = document.getElementById('calendarGrid');
 
-  function renderCalendar(highlightDay = 7) {
+  function renderCalendar(highlightDay = 12) {
     calendarGrid.innerHTML = '';
     const leadingBlanks = 1;
     const totalDays = 31;
