@@ -512,6 +512,7 @@ body::before {
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--crimson-main);
+  text-align: center;
 }
 
 .calendar-days-grid {
@@ -1062,7 +1063,8 @@ body::before {
 #constellationCanvas {
   width: 100%;
   max-width: 350px;
-  height: clamp(250px, 38vh, 330px);
+  height: auto;
+  aspect-ratio: 380 / 360;
   cursor: grab;
   touch-action: none;
 }

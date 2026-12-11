@@ -217,10 +217,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initAudio();
     musicPlaying = typeof state === 'boolean' ? state : !musicPlaying;
     musicBtn.classList.toggle('playing', musicPlaying);
+    // Always clear any running timer so two melody loops can never overlap
+    if (melodyTimer) {
+      clearTimeout(melodyTimer);
+      melodyTimer = null;
+    }
     if (musicPlaying) {
       loopMelody();
-    } else if (melodyTimer) {
-      clearTimeout(melodyTimer);
     }
   }
 
@@ -310,14 +313,25 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* ------------------------------------------------------------------------
-     5. CALENDAR BUILDER FOR STEP 01 (AUGUST 2005, DAY 7 HIGHLIGHTED)
+     5. CALENDAR BUILDER FOR STEP 01 (AUTO-CALCULATED FOR ANY MONTH / YEAR)
+        Default: DECEMBER 2005, day 12 highlighted
      ------------------------------------------------------------------------ */
   const calendarGrid = document.getElementById('calendarGrid');
 
-  function renderCalendar(highlightDay = 12) {
+  const MONTH_NAMES = [
+    'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+    'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+  ];
+
+  function renderCalendar(highlightDay = 12, monthName = 'DECEMBER', year = 2005) {
     calendarGrid.innerHTML = '';
-    const leadingBlanks = 1;
-    const totalDays = 31;
+
+    let monthIdx = MONTH_NAMES.indexOf(String(monthName).trim().toUpperCase());
+    if (monthIdx === -1) monthIdx = 11;
+    const yr = Number(year) || 2005;
+
+    const leadingBlanks = new Date(yr, monthIdx, 1).getDay(); // Sunday = 0
+    const totalDays = new Date(yr, monthIdx + 1, 0).getDate();
 
     for (let b = 0; b < leadingBlanks; b++) {
       const emptyCell = document.createElement('div');
@@ -348,14 +362,26 @@ document.addEventListener('DOMContentLoaded', () => {
   const crimsonEnvelope = document.getElementById('crimsonEnvelope');
   const envelopeHintText = document.getElementById('envelopeHintText');
 
-  crimsonEnvelope.addEventListener('click', (e) => {
+  function toggleEnvelope(e) {
     const isOpen = crimsonEnvelope.classList.toggle('open');
     playChime();
     if (isOpen) {
       envelopeHintText.textContent = 'Tap envelope again to close 💌';
-      spawnHeartBurst(e.clientX || vw / 2, e.clientY || vh / 2, 30);
+      spawnHeartBurst(
+        (e && e.clientX) || vw / 2,
+        (e && e.clientY) || vh / 2,
+        30
+      );
     } else {
       envelopeHintText.textContent = 'Click the envelope to open 💌';
+    }
+  }
+
+  crimsonEnvelope.addEventListener('click', toggleEnvelope);
+  crimsonEnvelope.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleEnvelope(null);
     }
   });
 
@@ -366,16 +392,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
   balloonSlots.forEach((slot) => {
     const balloon = slot.querySelector('.shining-balloon');
-    balloon.addEventListener('click', (e) => {
+
+    function popBalloon(e) {
       if (slot.classList.contains('popped')) return;
       slot.classList.add('popped');
       playBalloonPopSound();
       const rect = balloon.getBoundingClientRect();
       spawnHeartBurst(
-        e.clientX || rect.left + rect.width / 2,
-        e.clientY || rect.top + rect.height / 2,
+        (e && e.clientX) || rect.left + rect.width / 2,
+        (e && e.clientY) || rect.top + rect.height / 2,
         22
       );
+    }
+
+    balloon.addEventListener('click', popBalloon);
+    balloon.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        popBalloon(null);
+      }
     });
   });
 
@@ -412,6 +447,13 @@ document.addEventListener('DOMContentLoaded', () => {
     card.addEventListener('click', () => {
       const idx = Number(card.getAttribute('data-mem-index'));
       openMemoryLightbox(idx);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const idx = Number(card.getAttribute('data-mem-index'));
+        openMemoryLightbox(idx);
+      }
     });
   });
 
@@ -586,6 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
   );
 
   window.addEventListener('touchend', onPointerUp);
+  window.addEventListener('touchcancel', onPointerUp);
 
   function animateConstellation() {
     constCtx.clearRect(0, 0, cw, ch);
@@ -694,15 +737,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('replayJourneyBtn').addEventListener('click', () => {
     crimsonEnvelope.classList.remove('open');
+    envelopeHintText.textContent = 'Click the envelope to open 💌';
     balloonSlots.forEach((s) => s.classList.remove('popped'));
+    memoryLightbox.classList.add('hidden');
     goToStep(0);
   });
 
   /* ------------------------------------------------------------------------
      11. CUSTOMIZE NAME & BIRTH DATE MODAL
+         Defaults: Javeria — 12 · 12 · 2005
      ------------------------------------------------------------------------ */
   const editModal = document.getElementById('editModal');
-  const customizeFab = document.getElementById('customizeFab');
+  const customizeFab = document.getElementById('customizeFab'); // may be commented out in HTML
   const closeModalBtn = document.getElementById('closeModalBtn');
   const editForm = document.getElementById('editForm');
   const resetBtn = document.getElementById('resetBtn');
@@ -714,28 +760,39 @@ document.addEventListener('DOMContentLoaded', () => {
   const inpDateStr = document.getElementById('inpDateStr');
   const inpSign = document.getElementById('inpSign');
 
+  const STORAGE_KEY = 'bday_exact_settings_v2';
+  // Clear old saved data (old default was "Ananya") so new defaults always show
+  try { localStorage.removeItem('bday_exact_settings'); } catch (err) {}
+
   const DEFAULT_DATA = {
-    name: 'Ananya',
-    day: 7,
-    month: 'AUGUST',
+    name: 'Javeria',
+    day: 12,
+    month: 'DECEMBER',
     year: '2005',
-    dateStr: '07 · 08 · 2005',
+    dateStr: '12 · 12 · 2005',
     sign: 'With Love ❤️'
   };
 
-  function applySettings() {
-    const saved = JSON.parse(localStorage.getItem('bday_exact_settings') || '{}');
-    const data = { ...DEFAULT_DATA, ...saved };
+  function loadSaved() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    } catch (err) {
+      return {};
+    }
+  }
 
-    document.getElementById('displayNameTop').textContent = data.name.toUpperCase();
+  function applySettings() {
+    const data = { ...DEFAULT_DATA, ...loadSaved() };
+
+    document.getElementById('displayNameTop').textContent = String(data.name).toUpperCase();
     document.getElementById('displayLetterName').textContent = data.name;
     document.getElementById('displayNameFinale').textContent = data.name;
-    document.getElementById('displayCalMonth').textContent = data.month.toUpperCase();
+    document.getElementById('displayCalMonth').textContent = String(data.month).toUpperCase();
     document.getElementById('displayCalYear').textContent = data.year;
     document.getElementById('displayDateFormatted').textContent = data.dateStr;
     document.getElementById('displaySenderSign').textContent = data.sign;
 
-    renderCalendar(data.day);
+    renderCalendar(data.day, data.month, data.year);
 
     inpName.value = data.name;
     inpDay.value = data.day;
@@ -747,7 +804,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   applySettings();
 
-  customizeFab.addEventListener('click', () => editModal.classList.remove('hidden'));
+  if (customizeFab) {
+    customizeFab.addEventListener('click', () => editModal.classList.remove('hidden'));
+  }
   closeModalBtn.addEventListener('click', () => editModal.classList.add('hidden'));
   editModal.addEventListener('click', (e) => {
     if (e.target === editModal) editModal.classList.add('hidden');
@@ -763,14 +822,14 @@ document.addEventListener('DOMContentLoaded', () => {
       dateStr: inpDateStr.value.trim() || DEFAULT_DATA.dateStr,
       sign: inpSign.value.trim() || DEFAULT_DATA.sign
     };
-    localStorage.setItem('bday_exact_settings', JSON.stringify(newData));
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(newData)); } catch (err) {}
     applySettings();
     editModal.classList.add('hidden');
     playChime();
   });
 
   resetBtn.addEventListener('click', () => {
-    localStorage.removeItem('bday_exact_settings');
+    try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
     applySettings();
     editModal.classList.add('hidden');
   });
